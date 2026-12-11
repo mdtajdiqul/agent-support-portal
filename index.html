@@ -439,7 +439,7 @@
       </div>
       <div class="no-print flex flex-wrap items-center gap-2">
         <button onclick="syncCurrentRoleData()" class="px-3 py-2 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
-          ↻ Sync Sheet
+          ↻ Sync
         </button>
         <button id="tabBtnDash" onclick="switchAdminSection('dash')" class="px-3.5 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white">
           📊 Dashboard & Graphs
@@ -1068,7 +1068,7 @@
         } else {
           renderEmployeeDashboard();
         }
-        showBanner("✓ Synced latest records from Google Sheet.");
+        showBanner("✓ Synced");
       }
     }
 
@@ -1158,7 +1158,7 @@
         return;
       }
 
-      fb.textContent = "✓ Password updated in Google Sheet!";
+      fb.textContent = "✓ Password updated!";
       fb.className = "text-xs font-semibold text-emerald-700 block";
       setTimeout(closeChangePasswordModal, 900);
     }
