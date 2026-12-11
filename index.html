@@ -1,0 +1,1774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Support Call Logger & Workforce Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: 'Inter', 'Segoe UI', Tahoma, sans-serif; }
+    .locked-field {
+      background-color: #f0fdf4 !important;
+      border-color: #22c55e !important;
+      color: #14532d !important;
+    }
+
+    /* 3-Column Angled Watermark Overlay (Middle column lighter intensity) */
+    #fixedWatermarkOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      visibility: hidden;
+      transition: none;
+    }
+    #fixedWatermarkOverlay.capture-active {
+      opacity: 0.36 !important;
+      visibility: visible !important;
+      transition: opacity 0.05s ease;
+    }
+
+    .wm-grid {
+      position: fixed;
+      top: -35vh;
+      left: -15vw;
+      width: 130vw;
+      height: 170vh;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      row-gap: 92px;
+      column-gap: 24px;
+      transform: rotate(-24deg);
+      align-items: center;
+      justify-items: center;
+      user-select: none;
+      will-change: transform;
+    }
+
+    .wm-cell {
+      text-align: center;
+      color: #0f172a;
+      line-height: 1.32;
+      white-space: nowrap;
+    }
+    .wm-col-1, .wm-col-3 { opacity: 1; }
+    .wm-col-2 { opacity: 0.36; }
+
+    .wm-line-1 { font-size: 12.5px; font-weight: 800; }
+    .wm-line-2 { font-size: 10.5px; font-weight: 700; }
+    .wm-line-3 { font-size: 10px; font-weight: 600; }
+    .wm-line-4 { font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; }
+
+    @media print {
+      #fixedWatermarkOverlay {
+        opacity: 0.28 !important;
+        visibility: visible !important;
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+      }
+      .no-print { display: none !important; }
+      body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen relative">
+
+  <!-- LOCKED / FROZEN TOP HEADER WITH CREDIT NOTE -->
+  <header class="sticky top-0 z-40 bg-slate-950 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="text-[11px] sm:text-xs leading-snug">
+        <div class="font-bold text-amber-300">
+          A Project by Md. Tajdiqul Alam Shah
+        </div>
+        <div class="text-slate-300">
+          Officer (ID: 60781), Agent Banking Operation • <span class="text-sky-300">tajdiqul@abbl.com</span> • © 2026
+        </div>
+      </div>
+
+      <div class="no-print flex flex-wrap items-center gap-2 text-xs">
+        <span id="syncIndicator" class="text-[11px] px-2.5 py-1 rounded bg-slate-900 text-emerald-400 border border-slate-800">
+          ● Live Sheet Connected
+        </span>
+
+        <div id="superAdminWatermarkControl" class="hidden items-center gap-2 bg-slate-900 border border-amber-400/50 px-3 py-1.5 rounded-lg">
+          <span class="text-[11px] font-bold text-amber-300">Screenshot/Print Watermark:</span>
+          <button id="toggleWatermarkBtn" type="button" onclick="toggleWatermarkPermission()"
+            class="px-2.5 py-0.5 rounded font-bold text-[11px] bg-emerald-600 text-white hover:bg-emerald-500">
+            ON
+          </button>
+        </div>
+
+        <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded font-medium">
+          🖨 Print / PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 3-COLUMN WATERMARK OVERLAY -->
+  <div id="fixedWatermarkOverlay" aria-hidden="true">
+    <div id="wmGrid" class="wm-grid"></div>
+  </div>
+
+  <!-- Status Toast Banner -->
+  <div id="statusBanner" class="no-print hidden relative z-30 bg-emerald-50 border-b border-emerald-300 text-emerald-950 px-4 py-2 text-xs flex items-center justify-between">
+    <div id="statusBannerText"></div>
+    <button onclick="document.getElementById('statusBanner').classList.add('hidden')" class="font-bold px-2">✕</button>
+  </div>
+
+  <!-- ==================== 1. SINGLE LOGIN & FORGOT PASSWORD PAGE ==================== -->
+  <div id="authContainer" class="relative z-20 max-w-md mx-auto my-10 px-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 p-6">
+
+      <div id="signInSection">
+        <div class="text-center mb-5">
+          <div class="w-12 h-12 bg-indigo-600 text-white rounded-xl flex items-center justify-center text-xl font-bold mx-auto mb-3 shadow">
+            📞
+          </div>
+          <h1 class="text-lg font-bold text-slate-900">Support Operations Portal</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Sign in with Employee ID or Official Email</p>
+        </div>
+
+        <form onsubmit="handleSignIn(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Employee ID or Email *</label>
+            <input id="loginIdent" type="text" required oninput="checkOtpInputLive()" placeholder="Enter Employee ID or Email"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-semibold text-slate-700">Password or 1st-Time OTP *</label>
+              <span id="otpDetectedPill" class="hidden text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
+                ✓ 1st-Time Setup Detected
+              </span>
+            </div>
+            <input id="loginSecret" type="password" required oninput="checkOtpInputLive()" placeholder="Enter password or email OTP"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div id="otpNewPassPopup" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-900">🔐 Set Your New Password</span>
+              <span class="text-[10px] font-semibold bg-indigo-600 text-white px-2 py-0.5 rounded">1st-Time Setup</span>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">New Password *</label>
+              <input id="firstNewPass1" type="password" oninput="renderPolicyChecklist('firstNewPass1', 'firstPolicyList')" placeholder="Create strong password"
+                class="w-full px-3 py-2 text-sm border border-indigo-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password *</label>
+              <input id="firstNewPass2" type="password" placeholder="Re-type new password"
+                class="w-full px-3 py-2 text-sm border border-indigo-300 rounded-lg bg-white" />
+            </div>
+            <div id="firstPolicyList" class="bg-white border border-indigo-100 rounded-lg p-2.5 text-[11px] space-y-1"></div>
+          </div>
+
+          <p id="loginErrorMsg" class="text-xs font-medium text-red-600 hidden"></p>
+
+          <button id="signInBtn" type="submit"
+            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg text-sm transition shadow-sm">
+            Sign In
+          </button>
+        </form>
+
+        <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+          <button type="button" onclick="toggleForgotView(true)" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+            Forgot Password? Reset via Email OTP
+          </button>
+        </div>
+      </div>
+
+      <div id="forgotSection" class="hidden">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-slate-900">Reset Forgotten Password</h2>
+          <p class="text-xs text-slate-500">Request an OTP to your registered email, then set a new password</p>
+        </div>
+        <form onsubmit="handleForgotReset(event)" class="space-y-3">
+          <div class="flex gap-2">
+            <input id="forgotIdent" type="text" required placeholder="Employee ID or Email"
+              class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+            <button type="button" onclick="dispatchForgotOtp()"
+              class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-2 rounded-lg text-xs whitespace-nowrap">
+              Send OTP
+            </button>
+          </div>
+          <p id="forgotOtpHint" class="text-[11px] font-medium hidden"></p>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email OTP *</label>
+            <input id="forgotOtpInput" type="text" required placeholder="Enter OTP from email"
+              class="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">New Password *</label>
+            <input id="forgotPass1" type="password" required oninput="renderPolicyChecklist('forgotPass1', 'forgotPolicyList')" placeholder="New password"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password *</label>
+            <input id="forgotPass2" type="password" required placeholder="Re-type new password"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+
+          <div id="forgotPolicyList" class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-[11px] space-y-1"></div>
+          <p id="forgotMsg" class="text-xs font-semibold hidden"></p>
+
+          <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg text-sm">
+            Verify OTP & Update Password
+          </button>
+        </form>
+        <div class="mt-4 text-center">
+          <button type="button" onclick="toggleForgotView(false)" class="text-xs font-semibold text-slate-600 hover:text-slate-900">
+            ← Back to Sign In
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== 2. EMPLOYEE PROFILE VIEW (SPECIFIC EMPLOYEE DATA + FLOATING ENTRY CONSOLE) ==================== -->
+  <div id="agentView" class="relative z-20 hidden max-w-7xl mx-auto p-4 md:p-6 space-y-6 pb-28">
+    <!-- Employee Profile Header Card -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-indigo-600 text-white font-extrabold flex items-center justify-center text-base shadow">
+          <span id="agentAvatarInitials">EM</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="agentNameLabel" class="text-lg font-bold text-slate-900">Employee Name</h1>
+            <span id="agentIdBadge" class="text-xs font-mono font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-200">EMP-ID</span>
+          </div>
+          <p id="agentMetaLabel" class="text-xs text-slate-500 mt-0.5">Team • Department • Email • Phone</p>
+        </div>
+      </div>
+
+      <div class="no-print flex flex-wrap items-center gap-2">
+        <button onclick="syncCurrentRoleData()" class="px-3 py-2 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
+          ↻ Sync My Data
+        </button>
+        <button onclick="openPopoutLoggerWindow()" class="px-3 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm">
+          ⧉ Pop-Out Mini Window
+        </button>
+        <button onclick="openChangePasswordModal()" class="px-3 py-2 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+          🔑 Change Password
+        </button>
+        <button onclick="logout()" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800">
+          Logout
+        </button>
+      </div>
+    </div>
+
+    <!-- Employee Personal Date Filter -->
+    <div class="no-print bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold text-slate-600">My Activity Filter:</span>
+        <button onclick="setEmpDateFilter('today')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Today</button>
+        <button onclick="setEmpDateFilter('last7')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Last 7 Days</button>
+        <button onclick="setEmpDateFilter('all')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">All My Logs</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label class="font-semibold text-slate-600">From:</label>
+        <input id="empFrom" type="date" onchange="renderEmployeeDashboard()" class="border border-slate-300 rounded-lg px-2.5 py-1.5" />
+        <label class="font-semibold text-slate-600">To:</label>
+        <input id="empTo" type="date" onchange="renderEmployeeDashboard()" class="border border-slate-300 rounded-lg px-2.5 py-1.5" />
+      </div>
+    </div>
+
+    <!-- Employee-Specific KPIs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-semibold text-slate-500 uppercase">My Calls Today</p>
+        <p id="empKpiToday" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-semibold text-slate-500 uppercase">My Filtered Calls</p>
+        <p id="empKpiTotal" class="text-3xl font-extrabold text-indigo-600 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-semibold text-slate-500 uppercase">Unique Outlets Served</p>
+        <p id="empKpiOutlets" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-semibold text-slate-500 uppercase">My Most Frequent Outlet</p>
+        <p id="empKpiTopOutlet" class="text-base font-bold text-emerald-700 mt-2">-</p>
+      </div>
+    </div>
+
+    <!-- Employee-Specific Chart & Personal Outlet Summary -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-sm font-bold text-slate-800 mb-3">My Daily Call Trend</h2>
+        <div class="h-60"><canvas id="chartMyDailyBar"></canvas></div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-sm font-bold text-slate-800 mb-3">Outlets I Assisted</h2>
+        <div class="max-h-60 overflow-y-auto">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b text-xs text-slate-500 uppercase">
+                <th class="py-2">Outlet Name</th>
+                <th class="py-2">Phone</th>
+                <th class="py-2 text-right">Calls</th>
+              </tr>
+            </thead>
+            <tbody id="tblMyOutlets" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Employee-Specific Detailed Call Logs -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 class="text-sm font-bold text-slate-800">My Detailed Call History</h2>
+        <input id="empLogSearch" type="text" oninput="renderEmployeeDashboard()" placeholder="Search my logs by phone, outlet, user, or remarks..."
+          class="no-print border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-72" />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b text-slate-600 uppercase">
+              <th class="py-2 px-3">Date & Time</th>
+              <th class="py-2 px-3">Employee</th>
+              <th class="py-2 px-3">Employee ID</th>
+              <th class="py-2 px-3">Phone</th>
+              <th class="py-2 px-3">Outlet Name</th>
+              <th class="py-2 px-3">Outlet User</th>
+              <th class="py-2 px-3">Remarks</th>
+            </tr>
+          </thead>
+          <tbody id="tblMyLogs" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- DRAGGABLE & COLLAPSIBLE FLOATING CALL ENTRY CONSOLE -->
+    <div id="floatingEntryConsole" class="no-print fixed bottom-4 right-4 z-40 w-[355px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border-2 border-indigo-600 overflow-hidden">
+      <!-- Draggable Title Bar -->
+      <div id="floatingConsoleHeader" class="bg-slate-900 text-white px-3.5 py-2.5 flex items-center justify-between cursor-move select-none">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-bold text-xs">Quick Call Entry Console</span>
+          <span class="text-[10px] bg-slate-800 text-emerald-300 px-1.5 py-0.5 rounded">Today: <b id="agentTodayCounter">0</b></span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="openPopoutLoggerWindow()" title="Pop out into separate floating window"
+            class="text-[11px] bg-slate-800 hover:bg-indigo-600 px-2 py-0.5 rounded">
+            ⧉
+          </button>
+          <button type="button" id="toggleFloatBodyBtn" onclick="toggleFloatingConsoleBody()" title="Minimize / Expand"
+            class="text-xs font-bold bg-slate-800 hover:bg-slate-700 px-2 py-0.5 rounded">
+            —
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Entry Form Body -->
+      <form id="callLogForm" onsubmit="submitCall(event)" class="p-3.5 space-y-2.5 bg-white">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] font-semibold text-slate-700">Caller Phone Number *</label>
+            <span id="lookupStatusBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+              Auto-lookup ready
+            </span>
+          </div>
+          <input id="inputPhone" type="text" required oninput="handlePhoneLookup()" placeholder="Enter caller phone number"
+            class="w-full px-3 py-1.5 text-sm font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-700 mb-1">Outlet Name *</label>
+          <input id="inputOutlet" type="text" required placeholder="Auto-fills if registered"
+            class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-700 mb-1">Outlet User / Agent Name *</label>
+          <input id="inputOutletUser" type="text" required placeholder="Auto-fills if registered"
+            class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <div class="flex flex-wrap gap-1">
+            <button type="button" onclick="addRemarkChip('Customer')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Customer</button>
+            <button type="button" onclick="addRemarkChip('Account')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Account</button>
+            <button type="button" onclick="addRemarkChip('Proccessing')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Proccessing</button>
+            <button type="button" onclick="addRemarkChip('Settlement')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Settlement</button>
+       <button type="button" onclick="addRemarkChip('Files')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Files</button>
+<button type="button" onclick="addRemarkChip('Amendment')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Amendment</button>
+<button type="button" onclick="addRemarkChip('ServiceRequest')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">ServiceRequest</button>
+<button type="button" onclick="addRemarkChip('Biometric')" class="text-[10px] bg-slate-100 hover:bg-indigo-100 px-2 py-0.5 rounded border border-slate-200">Biometric</button>
+          </div>
+        </div>
+
+        <div>
+          <input id="inputRemarks" type="text" placeholder="Remarks (optional)..."
+            class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <button id="submitCallBtn" type="submit"
+          class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded-xl text-xs shadow">
+          ✓ SUBMIT CALL LOG
+        </button>
+
+        <div id="agentSubmitToast" class="hidden text-center text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 py-1.5 rounded-lg">
+          ✓ Saved to Google Sheet!
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 3. ADMIN / SUPER ADMIN CONSOLE ==================== -->
+  <div id="adminPortal" class="relative z-20 hidden max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900">Operations & Analytics Console</h1>
+        <p class="text-xs text-slate-500">Logged in as <b id="adminTitleName">User</b> • Role: <span id="adminRoleBadge" class="font-bold text-indigo-700">Admin</span></p>
+      </div>
+      <div class="no-print flex flex-wrap items-center gap-2">
+        <button onclick="syncCurrentRoleData()" class="px-3 py-2 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
+          ↻ Sync Sheet
+        </button>
+        <button id="tabBtnDash" onclick="switchAdminSection('dash')" class="px-3.5 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white">
+          📊 Dashboard & Graphs
+        </button>
+        <button id="tabBtnEmp" onclick="switchAdminSection('emp')" class="px-3.5 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">
+          👥 Manage Employees
+        </button>
+        <button id="tabBtnPolicy" onclick="switchAdminSection('policy')" class="px-3.5 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">
+          🛡️ Password Policy
+        </button>
+        <button onclick="openChangePasswordModal()" class="px-3 py-2 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+          🔑 Change Password
+        </button>
+        <button onclick="logout()" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800">
+          Logout
+        </button>
+      </div>
+    </div>
+
+    <!-- SECTION A: DASHBOARD & GRAPHS -->
+    <div id="secDash" class="space-y-6">
+      <div class="no-print bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold text-slate-600">Date Filter:</span>
+          <button onclick="setDashDateFilter('today')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Today</button>
+          <button onclick="setDashDateFilter('last7')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">Last 7 Days</button>
+          <button onclick="setDashDateFilter('all')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">All Dates</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="font-semibold text-slate-600">From:</label>
+          <input id="dashFrom" type="date" onchange="renderAdminDash()" class="border border-slate-300 rounded-lg px-2.5 py-1.5" />
+          <label class="font-semibold text-slate-600">To:</label>
+          <input id="dashTo" type="date" onchange="renderAdminDash()" class="border border-slate-300 rounded-lg px-2.5 py-1.5" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Calls</p>
+          <p id="kpiCalls" class="text-3xl font-extrabold text-indigo-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Service Team Size</p>
+          <p id="kpiTeamCount" class="text-3xl font-extrabold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Top Employee</p>
+          <p id="kpiBestEmp" class="text-lg font-bold text-slate-900 mt-2">-</p>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Most Frequent Outlet</p>
+          <p id="kpiBestOutlet" class="text-lg font-bold text-emerald-700 mt-2">-</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">Employee Performance (Calls Attended)</h2>
+          <div class="h-64"><canvas id="chartEmpBar"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">Frequently Calling Outlets</h2>
+          <div class="h-64 flex items-center justify-center"><canvas id="chartOutletPie"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">Employee Summary</h2>
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b text-xs text-slate-500 uppercase">
+                <th class="py-2">Employee (ID)</th>
+                <th class="py-2">Team / Dept</th>
+                <th class="py-2 text-right">Calls</th>
+              </tr>
+            </thead>
+            <tbody id="tblEmpSummary" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">Top Calling Outlets</h2>
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b text-xs text-slate-500 uppercase">
+                <th class="py-2">Outlet Name</th>
+                <th class="py-2">Phone</th>
+                <th class="py-2 text-right">Calls</th>
+              </tr>
+            </thead>
+            <tbody id="tblOutletSummary" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 class="text-sm font-bold text-slate-800">Detailed Call Logs</h2>
+          <input id="dashLogSearch" type="text" oninput="renderAdminDash()" placeholder="Search employee, ID, outlet, or phone..."
+            class="no-print border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-64" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b text-slate-600 uppercase">
+                <th class="py-2 px-3">Date & Time</th>
+                <th class="py-2 px-3">Employee</th>
+                <th class="py-2 px-3">Employee ID</th>
+                <th class="py-2 px-3">Phone</th>
+                <th class="py-2 px-3">Outlet Name</th>
+                <th class="py-2 px-3">Outlet User</th>
+                <th class="py-2 px-3">Remarks</th>
+              </tr>
+            </thead>
+            <tbody id="tblAllLogs" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION B: MANAGE EMPLOYEES -->
+    <div id="secEmp" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 lg:col-span-1">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="empEditorTitle" class="text-base font-bold text-slate-900">Create Employee</h2>
+          <button type="button" onclick="clearEmpForm()" class="text-xs text-indigo-600 font-semibold">Reset Form</button>
+        </div>
+        <p class="text-[11px] text-slate-500 mb-3">
+          Creates profile in Google Sheet and automatically sends a random OTP email for 1st-time setup.
+        </p>
+
+        <form id="empEditorForm" onsubmit="saveEmployeeProfile(event)" class="space-y-2.5 text-xs">
+          <input type="hidden" id="editOriginalId" />
+          <div>
+            <label class="font-semibold text-slate-700">Full Name *</label>
+            <input id="fEmpName" type="text" required placeholder="e.g. Tariqul Islam" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="font-semibold text-slate-700">Employee ID *</label>
+              <input id="fEmpId" type="text" required placeholder="e.g. EMP-104" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-700">Email (For OTP) *</label>
+              <input id="fEmpEmail" type="email" required placeholder="tariqul@abbl.com" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="font-semibold text-slate-700">Role *</label>
+              <select id="fEmpRole" class="w-full mt-1 px-2 py-1.5 border rounded-lg bg-white">
+                <option value="Agent">Agent</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label class="font-semibold text-slate-700">Team *</label>
+              <input id="fEmpTeam" type="text" required placeholder="Support A" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-700">Department *</label>
+              <input id="fEmpDept" type="text" required placeholder="Agent Banking" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="font-semibold text-slate-700">Phone *</label>
+              <input id="fEmpPhone" type="text" required placeholder="017..." class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-700">NID (Optional)</label>
+              <input id="fEmpNid" type="text" placeholder="Optional" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+            <div>
+              <label class="font-semibold text-slate-700">DOB *</label>
+              <input id="fEmpDob" type="date" required class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" />
+            </div>
+          </div>
+
+          <button type="submit" class="w-full mt-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg text-xs">
+            Save Employee & Email OTP
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 lg:col-span-2 space-y-4">
+        <div class="bg-slate-50 border border-dashed border-indigo-300 rounded-xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Bulk Employee Upload (Auto Column Mapping)</h3>
+              <p class="text-[11px] text-slate-500">
+                Upload CSV with any header naming variation—columns auto-map automatically.
+              </p>
+            </div>
+            <button type="button" onclick="downloadSampleCsv()" class="text-xs bg-white border border-slate-300 hover:bg-slate-100 px-2.5 py-1 rounded-lg font-semibold">
+              ⬇ Sample CSV
+            </button>
+          </div>
+          <input type="file" accept=".csv,.txt" onchange="handleAutoMappedCsv(event)"
+            class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700" />
+          <p id="csvMapFeedback" class="mt-2 text-[11px] font-medium text-emerald-700 hidden"></p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b text-slate-600 uppercase">
+                <th class="py-2 px-2">ID / Name</th>
+                <th class="py-2 px-2">Role / Team / Dept</th>
+                <th class="py-2 px-2">Phone / NID / DOB</th>
+                <th class="py-2 px-2">Status</th>
+                <th class="py-2 px-2 text-right">Admin Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tblEmpDirectory" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION C: PASSWORD POLICY CONFIGURATION -->
+    <div id="secPolicy" class="hidden max-w-2xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Password Policy Configuration</h2>
+        <p class="text-xs text-slate-500">Saved in Google Sheet and enforced live across all logins and password resets.</p>
+      </div>
+
+      <form onsubmit="savePasswordPolicy(event)" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="font-semibold text-slate-700">Minimum Password Length</label>
+            <input id="polMinLen" type="number" min="4" max="32" class="w-full mt-1 px-3 py-2 border rounded-lg" />
+          </div>
+          <div>
+            <label class="font-semibold text-slate-700">OTP Validity (Minutes)</label>
+            <input id="polOtpMins" type="number" min="1" max="60" class="w-full mt-1 px-3 py-2 border rounded-lg" />
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-2">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="polUpper" type="checkbox" class="rounded text-indigo-600" />
+            <span>Require at least one <b>Uppercase Letter (A–Z)</b></span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="polLower" type="checkbox" class="rounded text-indigo-600" />
+            <span>Require at least one <b>Lowercase Letter (a–z)</b></span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="polNumber" type="checkbox" class="rounded text-indigo-600" />
+            <span>Require at least one <b>Number (0–9)</b></span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="polSpecial" type="checkbox" class="rounded text-indigo-600" />
+            <span>Require at least one <b>Special Character (@, #, $, %, &, !, *)</b></span>
+          </label>
+        </div>
+
+        <p id="policySavedMsg" class="text-xs font-semibold text-emerald-700 hidden">✓ Password policy saved to Google Sheet!</p>
+
+        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg">
+          Save Policy Settings
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 4. IN-PROFILE CHANGE PASSWORD MODAL ==================== -->
+  <div id="changePassModal" class="hidden fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-slate-900">Change Password (No OTP Needed)</h3>
+        <button onclick="closeChangePasswordModal()" class="text-slate-500 hover:text-slate-800 font-bold">✕</button>
+      </div>
+      <form onsubmit="handleInProfilePasswordChange(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700">Current Password *</label>
+          <input id="cpCurrent" type="password" required class="w-full mt-1 px-3 py-2 border rounded-lg" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700">New Password *</label>
+          <input id="cpNew1" type="password" required oninput="renderPolicyChecklist('cpNew1', 'cpPolicyList')" class="w-full mt-1 px-3 py-2 border rounded-lg" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700">Confirm New Password *</label>
+          <input id="cpNew2" type="password" required class="w-full mt-1 px-3 py-2 border rounded-lg" />
+        </div>
+        <div id="cpPolicyList" class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-[11px] space-y-1"></div>
+        <p id="cpFeedback" class="font-semibold hidden"></p>
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg">
+          Update Password
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // PASTE YOUR DEPLOYED GOOGLE APPS SCRIPT WEB APP URL BELOW:
+    const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxlsnhzPAM7ranaqjqzhlhNopeeZxAS_UbSReq7jm9Bu-kzoxq42hLRu9GUxRSfKblJ/exec";
+
+    let PASSWORD_POLICY = {
+      minLength: 8,
+      requireUpper: true,
+      requireLower: true,
+      requireNumber: true,
+      requireSpecial: true,
+      otpExpiryMinutes: 10,
+      captureWatermarkAllowed: true
+    };
+
+    let USERS_DB = [];
+    let OUTLET_DB = {};
+    let CALL_LOGS = [];
+    let activeUser = null;
+    let captureWatermarkAllowed = true;
+    let barChart = null;
+    let pieChart = null;
+    let myDailyChart = null;
+    let isSnippingOrCapturing = false;
+    let firstTimeSetupMode = false;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    // --- API BRIDGE TO GOOGLE SHEETS ---
+    async function apiPost(payload) {
+      const syncEl = document.getElementById("syncIndicator");
+      if (syncEl) syncEl.textContent = "↻ Syncing...";
+      const res = await fetch(APPS_SCRIPT_WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (syncEl) syncEl.textContent = "● Live Sheet Connected";
+      return data;
+    }
+
+    function showBanner(msg) {
+      const b = document.getElementById("statusBanner");
+      document.getElementById("statusBannerText").innerHTML = msg;
+      b.classList.remove("hidden");
+    }
+
+    // --- 3-COLUMN WATERMARK (COL 2 LIGHTER) + INSTANT CANCEL + BFCACHE HANDLER ---
+    function renderThreeColumnWatermarkTiles() {
+      const grid = document.getElementById("wmGrid");
+      let tiles = "";
+      for (let i = 0; i < 42; i++) {
+        const colClass = (i % 3 === 1) ? "wm-col-2" : (i % 3 === 0 ? "wm-col-1" : "wm-col-3");
+        tiles += `<div class="wm-cell ${colClass}">
+          <div class="wm-line-1">A Project by Md. Tajdiqul Alam Shah</div>
+          <div class="wm-line-2">Officer (ID: 60781), Agent Banking Operation</div>
+          <div class="wm-line-3">tajdiqul@abbl.com • © 2026</div>
+          <div class="wm-line-4">CONFIDENTIAL • SCREENSHOT / PRINT</div>
+        </div>`;
+      }
+      grid.innerHTML = tiles;
+    }
+
+    function setWatermarkActive(active) {
+      const overlay = document.getElementById("fixedWatermarkOverlay");
+      if (!overlay) return;
+      if (active && captureWatermarkAllowed) {
+        overlay.classList.add("capture-active");
+      } else {
+        overlay.classList.remove("capture-active");
+      }
+    }
+
+    function hideWatermarkImmediately() {
+      isSnippingOrCapturing = false;
+      clearTimeout(window._wmSafetyTimer);
+      setWatermarkActive(false);
+    }
+
+    function triggerCaptureWatermark() {
+      if (!captureWatermarkAllowed) return;
+      isSnippingOrCapturing = true;
+      setWatermarkActive(true);
+      clearTimeout(window._wmSafetyTimer);
+      window._wmSafetyTimer = setTimeout(() => {
+        if (document.hasFocus() && !document.hidden) {
+          hideWatermarkImmediately();
+        }
+      }, 2000);
+    }
+
+    function updateSuperAdminWatermarkToggle() {
+      const ctrl = document.getElementById("superAdminWatermarkControl");
+      const btn = document.getElementById("toggleWatermarkBtn");
+      const isSuperAdmin = activeUser && activeUser.role === "Super Admin";
+
+      ctrl.classList.toggle("hidden", !isSuperAdmin);
+      ctrl.classList.toggle("flex", Boolean(isSuperAdmin));
+
+      if (!captureWatermarkAllowed) hideWatermarkImmediately();
+
+      if (btn) {
+        btn.textContent = captureWatermarkAllowed ? "ON" : "OFF";
+        btn.className = captureWatermarkAllowed
+          ? "px-2.5 py-0.5 rounded font-bold text-[11px] bg-emerald-600 text-white hover:bg-emerald-500"
+          : "px-2.5 py-0.5 rounded font-bold text-[11px] bg-rose-600 text-white hover:bg-rose-500";
+      }
+    }
+
+    async function toggleWatermarkPermission() {
+      if (!activeUser || activeUser.role !== "Super Admin") return;
+      captureWatermarkAllowed = !captureWatermarkAllowed;
+      if (!captureWatermarkAllowed) hideWatermarkImmediately();
+      updateSuperAdminWatermarkToggle();
+      await apiPost({ action: "toggleWatermark", allowed: captureWatermarkAllowed });
+    }
+
+    function isScreenshotShortcut(e) {
+      const k = (e.key || "").toLowerCase();
+      const c = e.code || "";
+      return (
+        k === "printscreen" ||
+        c === "PrintScreen" ||
+        e.keyCode === 44 ||
+        (e.metaKey && e.shiftKey) ||
+        (e.ctrlKey && e.shiftKey && ["s", "i", "j", "c"].includes(k))
+      );
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (isScreenshotShortcut(e)) {
+        triggerCaptureWatermark();
+      } else if ((e.key === "Escape" || e.keyCode === 27) && isSnippingOrCapturing) {
+        hideWatermarkImmediately();
+      }
+    }, true);
+
+    window.addEventListener("keyup", (e) => {
+      if (isScreenshotShortcut(e)) triggerCaptureWatermark();
+    }, true);
+
+    window.addEventListener("blur", () => {
+      if (captureWatermarkAllowed) {
+        isSnippingOrCapturing = true;
+        setWatermarkActive(true);
+      }
+    });
+
+    window.addEventListener("focus", hideWatermarkImmediately);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && captureWatermarkAllowed) {
+        isSnippingOrCapturing = true;
+        setWatermarkActive(true);
+      } else {
+        hideWatermarkImmediately();
+      }
+    });
+
+    ["pointerdown", "mousedown", "wheel"].forEach(evtName => {
+      window.addEventListener(evtName, () => {
+        if (isSnippingOrCapturing && document.hasFocus() && !document.hidden) {
+          hideWatermarkImmediately();
+        }
+      }, { passive: true });
+    });
+
+    window.addEventListener("beforeprint", () => setWatermarkActive(true));
+    window.addEventListener("afterprint", hideWatermarkImmediately);
+    window.addEventListener("pagehide", hideWatermarkImmediately);
+
+    window.addEventListener("pageshow", (e) => {
+      hideWatermarkImmediately();
+      if (e.persisted) {
+        renderThreeColumnWatermarkTiles();
+        updateSuperAdminWatermarkToggle();
+      }
+    });
+
+    // --- PASSWORD POLICY ENGINE ---
+    function evaluatePasswordPolicy(pwd) {
+      const rules = [
+        { label: `At least ${PASSWORD_POLICY.minLength} characters`, pass: pwd.length >= PASSWORD_POLICY.minLength }
+      ];
+      if (PASSWORD_POLICY.requireUpper) rules.push({ label: "At least 1 Uppercase (A-Z)", pass: /[A-Z]/.test(pwd) });
+      if (PASSWORD_POLICY.requireLower) rules.push({ label: "At least 1 Lowercase (a-z)", pass: /[a-z]/.test(pwd) });
+      if (PASSWORD_POLICY.requireNumber) rules.push({ label: "At least 1 Number (0-9)", pass: /[0-9]/.test(pwd) });
+      if (PASSWORD_POLICY.requireSpecial) rules.push({ label: "At least 1 Special Char (@#$%&!*)", pass: /[^A-Za-z0-9]/.test(pwd) });
+      return { allValid: rules.every(r => r.pass), rules };
+    }
+
+    function renderPolicyChecklist(inputId, containerId) {
+      const pwd = document.getElementById(inputId).value || "";
+      const { rules } = evaluatePasswordPolicy(pwd);
+      document.getElementById(containerId).innerHTML =
+        `<div class="font-bold text-slate-600 mb-1">Password Requirements:</div>` +
+        rules.map(r => `<div class="${r.pass ? "text-emerald-700 font-semibold" : "text-slate-500"}">${r.pass ? "✓" : "○"} ${r.label}</div>`).join("");
+    }
+
+    // --- LOGIN & 1ST-TIME OTP ---
+    function checkOtpInputLive() {
+      const ident = document.getElementById("loginIdent").value.trim().toLowerCase();
+      const user = USERS_DB.find(u => u.id.toLowerCase() === ident || u.email.toLowerCase() === ident);
+      const popup = document.getElementById("otpNewPassPopup");
+      const pill = document.getElementById("otpDetectedPill");
+      const btn = document.getElementById("signInBtn");
+
+      if (user && user.mustSetPassword) {
+        firstTimeSetupMode = true;
+        popup.classList.remove("hidden");
+        pill.classList.remove("hidden");
+        btn.textContent = "Verify OTP, Save Password & Login";
+        renderPolicyChecklist("firstNewPass1", "firstPolicyList");
+      } else {
+        firstTimeSetupMode = false;
+        popup.classList.add("hidden");
+        pill.classList.add("hidden");
+        btn.textContent = "Sign In";
+      }
+    }
+
+    async function handleSignIn(e) {
+      e.preventDefault();
+      const ident = document.getElementById("loginIdent").value.trim();
+      const secret = document.getElementById("loginSecret").value.trim();
+      const errEl = document.getElementById("loginErrorMsg");
+      const btn = document.getElementById("signInBtn");
+      errEl.classList.add("hidden");
+
+      let newPassword = "";
+      if (firstTimeSetupMode) {
+        const p1 = document.getElementById("firstNewPass1").value;
+        const p2 = document.getElementById("firstNewPass2").value;
+        if (!evaluatePasswordPolicy(p1).allValid || p1 !== p2) {
+          errEl.textContent = "New password must meet all policy requirements and match.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        newPassword = p1;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Authenticating...";
+      try {
+        const res = await apiPost({ action: "login", ident, secret, newPassword });
+        if (res.status === "otp_verified") {
+          firstTimeSetupMode = true;
+          document.getElementById("otpNewPassPopup").classList.remove("hidden");
+          document.getElementById("otpDetectedPill").classList.remove("hidden");
+          renderPolicyChecklist("firstNewPass1", "firstPolicyList");
+          errEl.textContent = "1st-time OTP verified. Enter your new password below and submit.";
+          errEl.classList.remove("hidden");
+          btn.disabled = false;
+          btn.textContent = "Save New Password & Login";
+          return;
+        }
+        if (res.status !== "ok") {
+          errEl.textContent = res.message || "Authentication failed.";
+          errEl.classList.remove("hidden");
+          btn.disabled = false;
+          btn.textContent = firstTimeSetupMode ? "Verify OTP, Save Password & Login" : "Sign In";
+          return;
+        }
+
+        PASSWORD_POLICY = res.policy || PASSWORD_POLICY;
+        captureWatermarkAllowed = PASSWORD_POLICY.captureWatermarkAllowed !== false;
+        OUTLET_DB = res.outlets || {};
+        USERS_DB = res.users || [];
+        CALL_LOGS = res.logs || [];
+        completeLogin(res.user);
+      } catch (err) {
+        errEl.textContent = "Network/API error. Verify Web App URL.";
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In";
+      }
+    }
+
+    function completeLogin(user) {
+      activeUser = user;
+      document.getElementById("authContainer").classList.add("hidden");
+      document.getElementById("loginSecret").value = "";
+      document.getElementById("otpNewPassPopup").classList.add("hidden");
+      updateSuperAdminWatermarkToggle();
+
+      if (user.role === "Super Admin" || user.role === "Admin") {
+        document.getElementById("adminTitleName").textContent = `${user.name} (${user.id})`;
+        document.getElementById("adminRoleBadge").textContent = user.role;
+        document.getElementById("adminPortal").classList.remove("hidden");
+        switchAdminSection("dash");
+        setDashDateFilter("all");
+      } else {
+        // Specific Employee Profile View
+        const initials = user.name.split(" ").map(s => s[0]).slice(0, 2).join("").toUpperCase();
+        document.getElementById("agentAvatarInitials").textContent = initials || "EM";
+        document.getElementById("agentNameLabel").textContent = user.name;
+        document.getElementById("agentIdBadge").textContent = user.id;
+        document.getElementById("agentMetaLabel").textContent =
+          `${user.team} • ${user.dept} • ${user.email} • 📞 ${user.phone}`;
+        document.getElementById("agentView").classList.remove("hidden");
+        setEmpDateFilter("all");
+      }
+    }
+
+    function logout() {
+      activeUser = null;
+      document.getElementById("agentView").classList.add("hidden");
+      document.getElementById("adminPortal").classList.add("hidden");
+      document.getElementById("authContainer").classList.remove("hidden");
+      updateSuperAdminWatermarkToggle();
+    }
+
+    // --- SYNC ROLE DATA ---
+    async function syncCurrentRoleData() {
+      if (!activeUser) return;
+      const res = await apiPost({
+        action: "syncRoleData",
+        role: activeUser.role,
+        empId: activeUser.id
+      });
+      if (res.status === "ok") {
+        PASSWORD_POLICY = res.policy || PASSWORD_POLICY;
+        OUTLET_DB = res.outlets || OUTLET_DB;
+        USERS_DB = res.users || USERS_DB;
+        CALL_LOGS = res.logs || CALL_LOGS;
+        if (activeUser.role === "Super Admin" || activeUser.role === "Admin") {
+          renderAdminDash();
+          renderEmployeeTable();
+        } else {
+          renderEmployeeDashboard();
+        }
+        showBanner("✓ Synced latest records from Google Sheet.");
+      }
+    }
+
+    // --- FORGOT PASSWORD ---
+    function toggleForgotView(showForgot) {
+      document.getElementById("signInSection").classList.toggle("hidden", showForgot);
+      document.getElementById("forgotSection").classList.toggle("hidden", !showForgot);
+      if (showForgot) renderPolicyChecklist("forgotPass1", "forgotPolicyList");
+    }
+
+    async function dispatchForgotOtp() {
+      const ident = document.getElementById("forgotIdent").value.trim();
+      const hint = document.getElementById("forgotOtpHint");
+      if (!ident) return;
+      hint.textContent = "Sending OTP email...";
+      hint.className = "text-[11px] font-semibold text-slate-600 block";
+      const res = await apiPost({ action: "sendForgotOtp", ident });
+      if (res.status === "ok") {
+        hint.textContent = `✓ OTP sent to ${res.email}`;
+        hint.className = "text-[11px] font-semibold text-emerald-700 block";
+      } else {
+        hint.textContent = res.message;
+        hint.className = "text-[11px] font-semibold text-red-600 block";
+      }
+    }
+
+    async function handleForgotReset(e) {
+      e.preventDefault();
+      const ident = document.getElementById("forgotIdent").value.trim();
+      const otp = document.getElementById("forgotOtpInput").value.trim();
+      const p1 = document.getElementById("forgotPass1").value;
+      const p2 = document.getElementById("forgotPass2").value;
+      const msg = document.getElementById("forgotMsg");
+
+      if (!evaluatePasswordPolicy(p1).allValid || p1 !== p2) {
+        msg.textContent = "Password must meet policy rules and match confirmation.";
+        msg.className = "text-xs font-semibold text-red-600 block";
+        return;
+      }
+
+      const res = await apiPost({ action: "resetForgotPassword", ident, otp, newPassword: p1 });
+      if (res.status !== "ok") {
+        msg.textContent = res.message;
+        msg.className = "text-xs font-semibold text-red-600 block";
+        return;
+      }
+
+      msg.textContent = "✓ Password updated! Returning to Sign In...";
+      msg.className = "text-xs font-semibold text-emerald-700 block";
+      setTimeout(() => {
+        e.target.reset();
+        toggleForgotView(false);
+      }, 1100);
+    }
+
+    // --- IN-PROFILE CHANGE PASSWORD ---
+    function openChangePasswordModal() {
+      document.getElementById("cpFeedback").classList.add("hidden");
+      document.getElementById("cpCurrent").value = "";
+      document.getElementById("cpNew1").value = "";
+      document.getElementById("cpNew2").value = "";
+      renderPolicyChecklist("cpNew1", "cpPolicyList");
+      document.getElementById("changePassModal").classList.remove("hidden");
+    }
+
+    function closeChangePasswordModal() {
+      document.getElementById("changePassModal").classList.add("hidden");
+    }
+
+    async function handleInProfilePasswordChange(e) {
+      e.preventDefault();
+      const currentPassword = document.getElementById("cpCurrent").value;
+      const p1 = document.getElementById("cpNew1").value;
+      const p2 = document.getElementById("cpNew2").value;
+      const fb = document.getElementById("cpFeedback");
+
+      if (!evaluatePasswordPolicy(p1).allValid || p1 !== p2) {
+        fb.textContent = "New password must satisfy policy rules and match.";
+        fb.className = "text-xs font-semibold text-red-600 block";
+        return;
+      }
+
+      const res = await apiPost({ action: "changePassword", id: activeUser.id, currentPassword, newPassword: p1 });
+      if (res.status !== "ok") {
+        fb.textContent = res.message;
+        fb.className = "text-xs font-semibold text-red-600 block";
+        return;
+      }
+
+      fb.textContent = "✓ Password updated in Google Sheet!";
+      fb.className = "text-xs font-semibold text-emerald-700 block";
+      setTimeout(closeChangePasswordModal, 900);
+    }
+
+    // --- SPECIFIC EMPLOYEE DASHBOARD + FLOATING ENTRY CONSOLE ---
+    function setEmpDateFilter(mode) {
+      const f = document.getElementById("empFrom");
+      const t = document.getElementById("empTo");
+      if (mode === "today") { f.value = todayStr; t.value = todayStr; }
+      else if (mode === "last7") {
+        const d = new Date(); d.setDate(d.getDate() - 7);
+        f.value = d.toISOString().split("T")[0]; t.value = todayStr;
+      } else { f.value = ""; t.value = ""; }
+      renderEmployeeDashboard();
+    }
+
+    function renderEmployeeDashboard() {
+      if (!activeUser) return;
+      // Strictly isolate to activeUser.id
+      const myAllLogs = CALL_LOGS.filter(c => c.empId.toLowerCase() === activeUser.id.toLowerCase());
+      const todayCount = myAllLogs.filter(c => c.date === todayStr).length;
+
+      document.getElementById("agentTodayCounter").textContent = todayCount;
+      document.getElementById("empKpiToday").textContent = todayCount;
+
+      const fromD = document.getElementById("empFrom").value;
+      const toD = document.getElementById("empTo").value;
+      const search = document.getElementById("empLogSearch").value.trim().toLowerCase();
+
+      const filtered = myAllLogs.filter(r => {
+        if (fromD && r.date < fromD) return false;
+        if (toD && r.date > toD) return false;
+        if (search && !`${r.phone} ${r.outlet} ${r.user} ${r.remarks} ${r.datetime}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+
+      document.getElementById("empKpiTotal").textContent = filtered.length;
+
+      const outStats = {};
+      const dateStats = {};
+      filtered.forEach(r => {
+        const k = `${r.outlet}|||${r.phone}`;
+        outStats[k] = (outStats[k] || 0) + 1;
+        dateStats[r.date] = (dateStats[r.date] || 0) + 1;
+      });
+
+      const sortedOuts = Object.entries(outStats).sort((a, b) => b[1] - a[1]);
+      document.getElementById("empKpiOutlets").textContent = sortedOuts.length;
+      document.getElementById("empKpiTopOutlet").textContent =
+        sortedOuts.length ? `${sortedOuts[0][0].split("|||")[0]} (${sortedOuts[0][1]})` : "-";
+
+      document.getElementById("tblMyOutlets").innerHTML = sortedOuts.length
+        ? sortedOuts.map(([k, cnt]) => {
+            const [o, p] = k.split("|||");
+            return `<tr><td class="py-2 font-medium">${o}</td><td class="py-2 text-xs font-mono text-slate-500">${p}</td><td class="py-2 text-right font-bold text-indigo-600">${cnt}</td></tr>`;
+          }).join("")
+        : `<tr><td colspan="3" class="py-4 text-center text-slate-400">No calls in selected period</td></tr>`;
+
+      document.getElementById("tblMyLogs").innerHTML = filtered.length
+        ? filtered.map(r => `
+            <tr>
+              <td class="py-2 px-3 whitespace-nowrap text-slate-500">${r.datetime}</td>
+              <td class="py-2 px-3 font-semibold">${r.empName}</td>
+              <td class="py-2 px-3 font-mono text-indigo-700 font-semibold">${r.empId}</td>
+              <td class="py-2 px-3 font-mono">${r.phone}</td>
+              <td class="py-2 px-3">${r.outlet}</td>
+              <td class="py-2 px-3">${r.user}</td>
+              <td class="py-2 px-3">${r.remarks}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="7" class="py-4 text-center text-slate-400">No call logs found</td></tr>`;
+
+      const sortedDates = Object.entries(dateStats).sort((a, b) => a[0].localeCompare(b[0])).slice(-10);
+      const ctx = document.getElementById("chartMyDailyBar").getContext("2d");
+      if (myDailyChart) myDailyChart.destroy();
+      myDailyChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: sortedDates.map(([d]) => d),
+          datasets: [{ label: "My Calls", data: sortedDates.map(([, c]) => c), backgroundColor: "#4f46e5", borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 150 }, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function toggleFloatingConsoleBody() {
+      const form = document.getElementById("callLogForm");
+      const btn = document.getElementById("toggleFloatBodyBtn");
+      const isHidden = form.classList.toggle("hidden");
+      btn.textContent = isHidden ? "+" : "—";
+    }
+
+    // Make the Floating Entry Console draggable by its header
+    (function initDraggableConsole() {
+      const box = document.getElementById("floatingEntryConsole");
+      const handle = document.getElementById("floatingConsoleHeader");
+      let dragging = false, offsetX = 0, offsetY = 0;
+
+      handle.addEventListener("mousedown", (e) => {
+        if (e.target.tagName === "BUTTON") return;
+        dragging = true;
+        const rect = box.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        box.style.bottom = "auto";
+        box.style.right = "auto";
+        box.style.left = rect.left + "px";
+        box.style.top = rect.top + "px";
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const maxX = window.innerWidth - box.offsetWidth - 8;
+        const maxY = window.innerHeight - box.offsetHeight - 8;
+        const nextX = Math.max(8, Math.min(maxX, e.clientX - offsetX));
+        const nextY = Math.max(52, Math.min(maxY, e.clientY - offsetY));
+        box.style.left = nextX + "px";
+        box.style.top = nextY + "px";
+      });
+
+      window.addEventListener("mouseup", () => { dragging = false; });
+    })();
+
+    // Pop-out independent floating browser window for multitasking
+    function openPopoutLoggerWindow() {
+      if (!activeUser) return;
+      const w = window.open("", "CallLoggerFloat", "width=390,height=520,resizable=yes,scrollbars=yes");
+      if (!w) {
+        alert("Please allow pop-ups in your browser to open the floating mini-window.");
+        return;
+      }
+      w.document.write(`<!DOCTYPE html>
+      <html><head><title>Call Logger - ${activeUser.name} (${activeUser.id})</title>
+      <script src="https://cdn.tailwindcss.com"><\/script></head>
+      <body class="bg-slate-100 p-3 font-sans">
+        <div class="bg-slate-900 text-white px-3.5 py-2.5 rounded-t-xl">
+          <div class="text-xs font-bold text-amber-300">A Project by Md. Tajdiqul Alam Shah</div>
+          <div class="text-[11px] text-slate-300 mt-0.5">${activeUser.name} (${activeUser.id}) • ${activeUser.team}</div>
+        </div>
+        <form id="popForm" class="bg-white p-3.5 rounded-b-xl shadow space-y-2.5 text-xs">
+          <div>
+            <label class="font-semibold">Caller Phone *</label>
+            <input id="pPhone" required class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" placeholder="Phone number" />
+          </div>
+          <div>
+            <label class="font-semibold">Outlet Name *</label>
+            <input id="pOutlet" required class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" placeholder="Outlet name" />
+          </div>
+          <div>
+            <label class="font-semibold">Outlet User *</label>
+            <input id="pUser" required class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" placeholder="Outlet user" />
+          </div>
+          <div>
+            <label class="font-semibold">Remarks</label>
+            <input id="pRem" class="w-full mt-1 px-2.5 py-1.5 border rounded-lg" placeholder="Optional note" />
+          </div>
+          <button type="submit" id="pBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded-lg">
+            ✓ SUBMIT CALL LOG
+          </button>
+          <p id="pMsg" class="text-center font-semibold text-emerald-700 hidden">Saved!</p>
+        </form>
+        <script>
+          const outlets = ${JSON.stringify(OUTLET_DB)};
+          const pPhone = document.getElementById('pPhone');
+          const pOutlet = document.getElementById('pOutlet');
+          const pUser = document.getElementById('pUser');
+          pPhone.addEventListener('input', () => {
+            const m = outlets[pPhone.value.trim()];
+            if (m) { pOutlet.value = m.outlet; pUser.value = m.user; pOutlet.readOnly = true; pUser.readOnly = true; }
+            else { pOutlet.readOnly = false; pUser.readOnly = false; }
+          });
+          document.getElementById('popForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('pBtn');
+            btn.disabled = true; btn.textContent = 'Saving...';
+            const now = new Date();
+            const dateStr = now.toISOString().split('T')[0];
+            const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const payload = {
+              action: 'logCall',
+              datetime: dateStr + ' ' + timeStr,
+              date: dateStr,
+              empId: ${JSON.stringify(activeUser.id)},
+              empName: ${JSON.stringify(activeUser.name)},
+              team: ${JSON.stringify(activeUser.team)},
+              dept: ${JSON.stringify(activeUser.dept)},
+              phone: pPhone.value.trim(),
+              outlet: pOutlet.value.trim(),
+              user: pUser.value.trim(),
+              remarks: document.getElementById('pRem').value.trim() || '-'
+            };
+            const res = await fetch(${JSON.stringify(APPS_SCRIPT_WEB_APP_URL)}, {
+              method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            btn.disabled = false; btn.textContent = '✓ SUBMIT CALL LOG';
+            if (data.status === 'ok') {
+              outlets[payload.phone] = { outlet: payload.outlet, user: payload.user };
+              e.target.reset();
+              document.getElementById('pMsg').classList.remove('hidden');
+              setTimeout(() => document.getElementById('pMsg').classList.add('hidden'), 1400);
+              if (window.opener && !window.opener.closed) window.opener.syncCurrentRoleData();
+            }
+          });
+        <\/script>
+      </body></html>`);
+      w.document.close();
+    }
+
+    function handlePhoneLookup() {
+      const ph = document.getElementById("inputPhone").value.trim();
+      const outEl = document.getElementById("inputOutlet");
+      const usrEl = document.getElementById("inputOutletUser");
+      const badge = document.getElementById("lookupStatusBadge");
+
+      if (OUTLET_DB[ph]) {
+        outEl.value = OUTLET_DB[ph].outlet;
+        usrEl.value = OUTLET_DB[ph].user;
+        outEl.readOnly = true;
+        usrEl.readOnly = true;
+        outEl.classList.add("locked-field");
+        usrEl.classList.add("locked-field");
+        badge.textContent = "✓ Matched";
+        badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+      } else {
+        outEl.readOnly = false;
+        usrEl.readOnly = false;
+        outEl.classList.remove("locked-field");
+        usrEl.classList.remove("locked-field");
+        badge.textContent = ph.length >= 10 ? "New Number — Type Manually" : "Auto-lookup ready";
+        badge.className = "text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800";
+      }
+    }
+
+    function addRemarkChip(tag) {
+      const el = document.getElementById("inputRemarks");
+      el.value = el.value ? `${el.value}, ${tag}` : tag;
+    }
+
+    async function submitCall(e) {
+      e.preventDefault();
+      const btn = document.getElementById("submitCallBtn");
+      const phone = document.getElementById("inputPhone").value.trim();
+      const outlet = document.getElementById("inputOutlet").value.trim();
+      const user = document.getElementById("inputOutletUser").value.trim();
+      const remarks = document.getElementById("inputRemarks").value.trim() || "-";
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      btn.disabled = true;
+      btn.textContent = "Saving to Sheet...";
+
+      const res = await apiPost({
+        action: "logCall",
+        datetime: `${todayStr} ${timeStr}`,
+        date: todayStr,
+        empId: activeUser.id,
+        empName: activeUser.name,
+        team: activeUser.team,
+        dept: activeUser.dept,
+        phone, outlet, user, remarks
+      });
+
+      btn.disabled = false;
+      btn.textContent = "✓ SUBMIT CALL LOG";
+
+      if (res.status === "ok") {
+        OUTLET_DB = res.outlets || OUTLET_DB;
+        CALL_LOGS = res.logs || CALL_LOGS;
+        renderEmployeeDashboard();
+        document.getElementById("callLogForm").reset();
+        handlePhoneLookup();
+        const t = document.getElementById("agentSubmitToast");
+        t.classList.remove("hidden");
+        setTimeout(() => t.classList.add("hidden"), 1500);
+      }
+    }
+
+    // --- ADMIN DASHBOARD & ANALYTICS ---
+    function switchAdminSection(sec) {
+      ["dash", "emp", "policy"].forEach(s => {
+        document.getElementById("sec" + s.charAt(0).toUpperCase() + s.slice(1)).classList.toggle("hidden", s !== sec);
+        document.getElementById("tabBtn" + s.charAt(0).toUpperCase() + s.slice(1)).className = s === sec
+          ? "px-3.5 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white"
+          : "px-3.5 py-2 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200";
+      });
+      if (sec === "dash") renderAdminDash();
+      if (sec === "emp") renderEmployeeTable();
+      if (sec === "policy") loadPolicyForm();
+    }
+
+    function setDashDateFilter(mode) {
+      const f = document.getElementById("dashFrom");
+      const t = document.getElementById("dashTo");
+      if (mode === "today") { f.value = todayStr; t.value = todayStr; }
+      else if (mode === "last7") {
+        const d = new Date(); d.setDate(d.getDate() - 7);
+        f.value = d.toISOString().split("T")[0]; t.value = todayStr;
+      } else { f.value = ""; t.value = ""; }
+      renderAdminDash();
+    }
+
+    function formatEmpLabelWithId(name, id) {
+      return id ? `${name} (${id})` : name;
+    }
+
+    function renderAdminDash() {
+      const fromD = document.getElementById("dashFrom").value;
+      const toD = document.getElementById("dashTo").value;
+      const search = document.getElementById("dashLogSearch").value.trim().toLowerCase();
+
+      const filtered = CALL_LOGS.filter(r => {
+        if (fromD && r.date < fromD) return false;
+        if (toD && r.date > toD) return false;
+        if (search && !`${r.empName} ${r.empId} ${r.phone} ${r.outlet} ${r.user} ${r.remarks}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+
+      const agents = USERS_DB.filter(u => u.role === "Agent");
+      document.getElementById("kpiCalls").textContent = filtered.length;
+      document.getElementById("kpiTeamCount").textContent = agents.length;
+
+      const empStats = {};
+      agents.forEach(a => {
+        empStats[a.id] = {
+          label: formatEmpLabelWithId(a.name, a.id),
+          count: 0,
+          info: `${a.team} / ${a.dept}`
+        };
+      });
+      filtered.forEach(r => {
+        const k = r.empId || r.empName;
+        if (!empStats[k]) {
+          empStats[k] = {
+            label: formatEmpLabelWithId(r.empName, r.empId),
+            count: 0,
+            info: `${r.team || "-"} / ${r.dept || "-"}`
+          };
+        }
+        empStats[k].count++;
+      });
+
+      const sortedEmps = Object.values(empStats).sort((a, b) => b.count - a.count);
+      document.getElementById("kpiBestEmp").textContent =
+        sortedEmps.length && sortedEmps[0].count > 0 ? `${sortedEmps[0].label} — ${sortedEmps[0].count}` : "-";
+
+      document.getElementById("tblEmpSummary").innerHTML = sortedEmps.map(d => `
+        <tr>
+          <td class="py-2 font-semibold">${d.label}</td>
+          <td class="py-2 text-xs text-slate-500">${d.info}</td>
+          <td class="py-2 text-right font-bold text-indigo-600">${d.count}</td>
+        </tr>
+      `).join("");
+
+      const outStats = {};
+      filtered.forEach(r => {
+        const k = `${r.outlet}|||${r.phone}`;
+        outStats[k] = (outStats[k] || 0) + 1;
+      });
+      const sortedOuts = Object.entries(outStats).sort((a, b) => b[1] - a[1]);
+      document.getElementById("kpiBestOutlet").textContent =
+        sortedOuts.length ? `${sortedOuts[0][0].split("|||")[0]} (${sortedOuts[0][1]})` : "-";
+
+      document.getElementById("tblOutletSummary").innerHTML = sortedOuts.length
+        ? sortedOuts.map(([k, cnt]) => {
+            const [o, p] = k.split("|||");
+            return `<tr><td class="py-2 font-medium">${o}</td><td class="py-2 text-xs font-mono text-slate-500">${p}</td><td class="py-2 text-right font-bold text-emerald-600">${cnt}</td></tr>`;
+          }).join("")
+        : `<tr><td colspan="3" class="py-4 text-center text-slate-400">No calls in selected date range</td></tr>`;
+
+      document.getElementById("tblAllLogs").innerHTML = filtered.map(r => `
+        <tr>
+          <td class="py-2 px-3 whitespace-nowrap text-slate-500">${r.datetime}</td>
+          <td class="py-2 px-3 font-semibold">${r.empName}</td>
+          <td class="py-2 px-3 font-mono text-indigo-700 font-semibold">${r.empId}</td>
+          <td class="py-2 px-3 font-mono">${r.phone}</td>
+          <td class="py-2 px-3">${r.outlet}</td>
+          <td class="py-2 px-3">${r.user}</td>
+          <td class="py-2 px-3">${r.remarks}</td>
+        </tr>
+      `).join("");
+
+      drawDashCharts(sortedEmps, sortedOuts.slice(0, 5));
+    }
+
+    function drawDashCharts(empData, outData) {
+      const ctx1 = document.getElementById("chartEmpBar").getContext("2d");
+      if (barChart) barChart.destroy();
+      barChart = new Chart(ctx1, {
+        type: "bar",
+        data: {
+          labels: empData.map(d => d.label),
+          datasets: [{ label: "Calls", data: empData.map(d => d.count), backgroundColor: "#4f46e5", borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 150 }, plugins: { legend: { display: false } } }
+      });
+
+      const ctx2 = document.getElementById("chartOutletPie").getContext("2d");
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart(ctx2, {
+        type: "doughnut",
+        data: {
+          labels: outData.map(([k]) => k.split("|||")[0]),
+          datasets: [{ data: outData.map(([, c]) => c), backgroundColor: ["#10b981", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec4899"] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 150 } }
+      });
+    }
+
+    // --- ADMIN: EMPLOYEE CRUD ---
+    async function saveEmployeeProfile(e) {
+      e.preventDefault();
+      const origId = document.getElementById("editOriginalId").value;
+      const employee = {
+        id: document.getElementById("fEmpId").value.trim().toUpperCase(),
+        name: document.getElementById("fEmpName").value.trim(),
+        email: document.getElementById("fEmpEmail").value.trim().toLowerCase(),
+        role: document.getElementById("fEmpRole").value,
+        team: document.getElementById("fEmpTeam").value.trim(),
+        dept: document.getElementById("fEmpDept").value.trim(),
+        phone: document.getElementById("fEmpPhone").value.trim(),
+        nid: document.getElementById("fEmpNid").value.trim(),
+        dob: document.getElementById("fEmpDob").value
+      };
+
+      const res = await apiPost({ action: "saveEmployee", origId, employee });
+      if (res.status !== "ok") {
+        alert(res.message);
+        return;
+      }
+      USERS_DB = res.users || USERS_DB;
+      clearEmpForm();
+      renderEmployeeTable();
+      showBanner(origId ? `✓ Updated employee ${employee.id}.` : `✓ Created ${employee.name} (${employee.id}) and sent 1st-time OTP to ${employee.email}.`);
+    }
+
+    function loadEmpForEdit(id) {
+      const u = USERS_DB.find(x => x.id === id);
+      if (!u) return;
+      document.getElementById("empEditorTitle").textContent = `Edit Employee (${u.id})`;
+      document.getElementById("editOriginalId").value = u.id;
+      document.getElementById("fEmpId").value = u.id;
+      document.getElementById("fEmpName").value = u.name;
+      document.getElementById("fEmpEmail").value = u.email;
+      document.getElementById("fEmpRole").value = u.role || "Agent";
+      document.getElementById("fEmpTeam").value = u.team;
+      document.getElementById("fEmpDept").value = u.dept;
+      document.getElementById("fEmpPhone").value = u.phone;
+      document.getElementById("fEmpNid").value = u.nid || "";
+      document.getElementById("fEmpDob").value = u.dob;
+    }
+
+    async function adminResetEmpPassword(id) {
+      const res = await apiPost({ action: "resetEmpOtp", id });
+      if (res.status === "ok") {
+        USERS_DB = res.users || USERS_DB;
+        renderEmployeeTable();
+        showBanner(`✓ New OTP generated and emailed to employee ${id}.`);
+      }
+    }
+
+    async function deleteEmployee(id) {
+      if (!confirm(`Remove employee ${id} from Google Sheet?`)) return;
+      const res = await apiPost({ action: "deleteEmployee", id });
+      if (res.status === "ok") {
+        USERS_DB = res.users || USERS_DB;
+        renderEmployeeTable();
+      }
+    }
+
+    function clearEmpForm() {
+      document.getElementById("empEditorTitle").textContent = "Create Employee";
+      document.getElementById("editOriginalId").value = "";
+      document.getElementById("empEditorForm").reset();
+    }
+
+    function renderEmployeeTable() {
+      const rows = USERS_DB.filter(u => u.role !== "Super Admin");
+      document.getElementById("tblEmpDirectory").innerHTML = rows.map(u => `
+        <tr>
+          <td class="py-2 px-2">
+            <div class="font-bold text-slate-900">${u.name}</div>
+            <div class="text-[11px] text-slate-500">${u.id} • ${u.email}</div>
+          </td>
+          <td class="py-2 px-2">
+            <div class="font-semibold text-indigo-700">${u.role}</div>
+            <div class="text-[11px] text-slate-500">${u.team} / ${u.dept}</div>
+          </td>
+          <td class="py-2 px-2 text-[11px]">
+            <div>📞 ${u.phone}</div>
+            <div>NID: ${u.nid || "N/A"} | DOB: ${u.dob}</div>
+          </td>
+          <td class="py-2 px-2">
+            ${u.mustSetPassword
+              ? `<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Pending 1st OTP</span>`
+              : `<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold">Active</span>`
+            }
+          </td>
+          <td class="py-2 px-2 text-right space-x-1 whitespace-nowrap">
+            <button onclick="adminResetEmpPassword('${u.id}')" class="text-[11px] bg-amber-50 hover:bg-amber-100 text-amber-800 px-2 py-1 rounded border border-amber-200">Reset Pass</button>
+            <button onclick="loadEmpForEdit('${u.id}')" class="text-[11px] bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-1 rounded border border-blue-200">Edit</button>
+            <button onclick="deleteEmployee('${u.id}')" class="text-[11px] bg-red-50 hover:bg-red-100 text-red-700 px-2 py-1 rounded border border-red-200">Remove</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    const ALIASES = {
+      name: ["name", "full name", "employee name", "emp name"],
+      id: ["id", "employee id", "emp id", "emp_id", "code", "employee code"],
+      email: ["email", "mail", "work email", "official email"],
+      team: ["team", "group", "unit"],
+      dept: ["dept", "department", "division"],
+      phone: ["phone", "mobile", "contact", "phone number"],
+      nid: ["nid", "national id", "nid no"],
+      dob: ["dob", "date of birth", "birth date"]
+    };
+
+    function handleAutoMappedCsv(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function(ev) {
+        const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
+        if (lines.length < 2) return;
+        const headers = lines[0].split(",").map(h => h.trim().toLowerCase());
+        const map = {};
+        Object.entries(ALIASES).forEach(([k, list]) => {
+          const idx = headers.findIndex(h => list.includes(h));
+          if (idx !== -1) map[k] = idx;
+        });
+
+        const list = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(",").map(c => c.trim());
+          const id = (cols[map.id] || "").toUpperCase();
+          const name = cols[map.name] || "";
+          if (!id || !name) continue;
+          list.push({
+            id, name,
+            email: (cols[map.email] || `${id.toLowerCase()}@abbl.com`).toLowerCase(),
+            team: cols[map.team] || "General Support",
+            dept: cols[map.dept] || "Agent Banking",
+            phone: cols[map.phone] || "",
+            nid: cols[map.nid] || "",
+            dob: cols[map.dob] || "1995-01-01"
+          });
+        }
+
+        const res = await apiPost({ action: "bulkEmployees", list });
+        if (res.status === "ok") {
+          USERS_DB = res.users || USERS_DB;
+          const fb = document.getElementById("csvMapFeedback");
+          fb.textContent = `✓ Auto-mapped [${Object.keys(map).join(", ")}] & created ${res.created} employee(s) with emailed OTPs.`;
+          fb.classList.remove("hidden");
+          renderEmployeeTable();
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadSampleCsv() {
+      const csv = "Full Name,Emp Code,Work Email,Group,Department,Mobile,National ID,Birth Date\nNafis Chowdhury,EMP-105,nafis@abbl.com,Support B,Agent Banking,01715556677,,1994-03-10";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "employees_bulk_sample.csv";
+      a.click();
+    }
+
+    // --- PASSWORD POLICY ---
+    function loadPolicyForm() {
+      document.getElementById("polMinLen").value = PASSWORD_POLICY.minLength;
+      document.getElementById("polOtpMins").value = PASSWORD_POLICY.otpExpiryMinutes;
+      document.getElementById("polUpper").checked = PASSWORD_POLICY.requireUpper;
+      document.getElementById("polLower").checked = PASSWORD_POLICY.requireLower;
+      document.getElementById("polNumber").checked = PASSWORD_POLICY.requireNumber;
+      document.getElementById("polSpecial").checked = PASSWORD_POLICY.requireSpecial;
+      document.getElementById("policySavedMsg").classList.add("hidden");
+    }
+
+    async function savePasswordPolicy(e) {
+      e.preventDefault();
+      const policy = {
+        minLength: parseInt(document.getElementById("polMinLen").value, 10) || 8,
+        otpExpiryMinutes: parseInt(document.getElementById("polOtpMins").value, 10) || 10,
+        requireUpper: document.getElementById("polUpper").checked,
+        requireLower: document.getElementById("polLower").checked,
+        requireNumber: document.getElementById("polNumber").checked,
+        requireSpecial: document.getElementById("polSpecial").checked
+      };
+      const res = await apiPost({ action: "savePolicy", policy });
+      if (res.status === "ok") {
+        PASSWORD_POLICY = res.policy || policy;
+        document.getElementById("policySavedMsg").classList.remove("hidden");
+      }
+    }
+
+    // Bootstrap initial policy & login flags on page load
+    (async function initApp() {
+      renderThreeColumnWatermarkTiles();
+      try {
+        const res = await apiPost({ action: "bootstrap" });
+        if (res.status === "ok") {
+          PASSWORD_POLICY = res.policy || PASSWORD_POLICY;
+          captureWatermarkAllowed = PASSWORD_POLICY.captureWatermarkAllowed !== false;
+          USERS_DB = res.users || [];
+        }
+      } catch (e) {
+        document.getElementById("syncIndicator").textContent = "● Configure Web App URL";
+      }
+    })();
+  </script>
+</body>
+</html>
