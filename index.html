@@ -95,7 +95,7 @@
 
       <div class="no-print flex flex-wrap items-center gap-2 text-xs">
         <span id="syncIndicator" class="text-[11px] px-2.5 py-1 rounded bg-slate-900 text-emerald-400 border border-slate-800">
-          ● Live Sheet Connected
+          ● Live Connected
         </span>
 
         <div id="superAdminWatermarkControl" class="hidden items-center gap-2 bg-slate-900 border border-amber-400/50 px-3 py-1.5 rounded-lg">
@@ -773,7 +773,7 @@
         body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (syncEl) syncEl.textContent = "● Live Sheet Connected";
+      if (syncEl) syncEl.textContent = "● Live Connected";
       return data;
     }
 
